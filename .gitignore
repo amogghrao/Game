@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+__pycache__/
+*.exe
+*.gob
+*.sqlite*
+*.duckdb*
+.env*
+private/
