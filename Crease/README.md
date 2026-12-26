@@ -1,8 +1,8 @@
-# Crease · v0.1.1
+# Crease · v0.2.0
 
-**ODI chase** starts at 254/6. Score 27 from 18 balls to beat Australia. Singles rotate the strike. Dot balls push up the required rate.
+**ODI chase** starts at 254/6. Score 27 from 18 balls to win.
 
-**Test survival** starts at 186/8 on day five. Last 24 balls with at least one wicket standing to draw. Leave deliveries outside off and protect the stumps.
+**Test chase** starts on 186 with 1–4 wickets and 2–6 overs left. Reach the target to win, stay in until stumps to draw, or tie if you are all out with scores level. Restart for another challenge.
 
 ## Install on macOS
 
@@ -26,24 +26,28 @@ From the Crease directory, start the local server.
 python3 serve.py
 ```
 
-Open [http://localhost:8007/](http://localhost:8007/) in a modern browser. Keep Terminal open while playing. Press Ctrl+C there to stop. If the port is already in use, check for another running copy. Opening index.html directly skips the server's module routes.
+Open [http://localhost:8007/](http://localhost:8007/) in a WebGL 2 browser. Keep Terminal open while playing. Press Ctrl+C there to stop. If the port is already in use, check for another running copy. Opening index.html directly skips the server's module routes.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
-| Space | Start the next delivery or replay a finished scenario |
-| Left / Up / Right | Aim leg side / straight / off side |
-| S | Drive |
-| W | Loft for six, with a higher risk of being caught |
-| D | Defend |
-| L | Leave the ball |
-| C | Cycle Broadcast, High end and Close views |
+| Space | Face a delivery or start again after a result |
+| Q / ← / ↑ / → / E | Aim from wide leg through straight to wide off |
+| S / W | Drive or loft |
+| D / L | Defend or leave. No input also leaves the ball |
+| R | Call one run. Press again to queue the next |
+| X | Hold or cancel a queued run. A run in progress is committed |
+| C | Cycle Broadcast, High end and Close |
 
-For your first ball, press Space and tap S during the run-up with straight aim for a guided single. For a boundary, press S as the marker crosses the bright center of the green band. You can tap again to replace an early selection. Without a shot the batter leaves the ball.
+## Reading a delivery
 
-Use the speaker button to mute and the circular arrow to restart. Changing scenarios, restarting or refreshing clears the current innings. Progress lives in the tab.
+Check the dashed line against the gold fielders before each ball. Watch the landing marker and ball trail. Aim for the bright middle of the green timing zone. On a worn pitch, watch for late turn or low bounce. Chasing a wide ball can bring the slips into play.
 
-## Test or switch versions
+After contact, watch the white ball on the map and the return countdown. Blue markers show the batters. The orange line tracks the throw. Leave enough time to cross before calling another run. Completed runs count even if the next attempt ends in a run-out.
 
-Run `node --test match.test.mjs` from this directory. To try the original controls, stop the server and run `git switch --detach v0.1.0`. Return with `git switch main`. After switching, run the npm command above and restart the server. Follow the instructions for the selected version.
+## Prototype scope
+
+Batting challenges with computer bowling and automatic fielding. Running animation and catch reach are approximate. Refreshing clears the match.
+
+Run `node --test *.test.mjs` in this directory to check scoring, fielding, running and player movement.
