@@ -6,7 +6,7 @@
 
 ## Install on macOS
 
-Use Git, Node.js 20 or newer with npm, and Python 3.10 or newer. With Homebrew, install any missing tools using `brew install git node python`. You need access to this private repository and an authenticated GitHub account for cloning.
+Use Git, Node.js 20 or newer with npm, and Python 3.10 or newer. With Homebrew, install any missing tools using `brew install git node python`. The repository is public, so you can clone it without signing in.
 
 In Terminal, run these commands once. If you already have the source, open the Crease directory and run only the npm command.
 
