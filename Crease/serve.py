@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 FILES = {"/": "index.html", "/style.css": "style.css", "/match.mjs": "match.mjs",
          "/game.mjs": "game.mjs", "/ground.mjs": "ground.mjs",
-         "/players.mjs": "players.mjs",
+         "/physics.mjs": "physics.mjs", "/players.mjs": "players.mjs",
          "/three.js": "node_modules/three/build/three.module.min.js",
          "/three.core.min.js": "node_modules/three/build/three.core.min.js"}
 TYPES = {".html": "text/html", ".css": "text/css", ".mjs": "text/javascript", ".js": "text/javascript"}

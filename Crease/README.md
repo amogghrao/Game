@@ -1,4 +1,4 @@
-# Crease · v0.2.0
+# Crease · v0.3.0
 
 **ODI chase** starts at 254/6. Score 27 from 18 balls to win.
 
@@ -44,6 +44,8 @@ Open [http://localhost:8007/](http://localhost:8007/) in a WebGL 2 browser. Keep
 
 Check the dashed line against the gold fielders before each ball. Watch the landing marker and ball trail. Aim for the bright middle of the green timing zone. On a worn pitch, watch for late turn or low bounce. Chasing a wide ball can bring the slips into play.
 
+The bright band narrows against pace. A ring gap can still have a fielder on the boundary. If you see “Across line”, try aiming toward the side where the ball is heading. A very full ball is harder to lift than one pitching about four metres from the bat. Look under Next ball for timing and edge feedback.
+
 After contact, watch the white ball on the map and the return countdown. Blue markers show the batters. The orange line tracks the throw. Leave enough time to cross before calling another run. Completed runs count even if the next attempt ends in a run-out.
 
 ## Prototype scope
@@ -51,3 +53,5 @@ After contact, watch the white ball on the map and the return countdown. Blue ma
 Batting challenges with computer bowling and automatic fielding. Running animation and catch reach are approximate. Refreshing clears the match.
 
 Run `node --test *.test.mjs` in this directory to check scoring, fielding, running and player movement.
+
+Run `node contact-report.mjs` to compare the same deliveries across shots, or `node balance-report.mjs 1000 150` for simulated innings with 150 ms timing spread. These are model checks with ideal run decisions.

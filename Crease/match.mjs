@@ -1,3 +1,5 @@
+import {contact,flight,intercept} from './physics.mjs'
+export {lead,shotSlope} from './physics.mjs'
 export function testScenario(previous, random=Math.random) {
   // Sample uniformly while skipping the previous starting value.
   function pick(min,max,skip) {
@@ -79,54 +81,13 @@ export function readBounce(ball) {
   return ball.turn<0 ? 'Breaks left' : 'Breaks right'
 }
 
-// Input is timed against the start of the downswing, before physical contact.
-export const lead = .26
-export const windowSeconds = .35
-
-export function resolve(ball, shot) {
-  const straight = Math.abs(ball.x) < .14
-  if (!shot || shot.type === 'Leave') {
-    return straight && ball.height < .73 ? ['W','Bowled'] : [0,'Left alone']
-  }
-  const error = Math.abs(shot.offset)
-  const wrongSide = ball.x * shot.aim < -.18
-  const movement=Math.abs(ball.turn??0)
-  const uneven=Math.abs(ball.deviation??0)
-  const threatening=straight && ball.height<.73
-  const outside=ball.x>.29
-  if (shot.type === 'Defend') {
-    // A fixed early bat leaves a gap if the ball moves. Soft hands buy time.
-    if (ball.x>.48 && movement>.09) return ['W','Reached wide · edged to slip']
-    if (outside && error>.14) return ['W','Outside edge to slip']
-    if (threatening && error>.32-movement*.32-uneven*.4) {
-      return ['W',uneven && ball.deviation<0 ? 'Kept low · bowled' : 'Through the gate']
-    }
-    if (error>.27 && (movement>.21 || ball.deviation>0)) return ['W','Gloved to keeper']
-    return [0,'Solid defence']
-  }
-  if (ball.x>.48 && movement>.09 && shot.aim<=0) return ['W','Flashed to slip']
-  if (shot.type !== 'Loft' && error>.36) {
-    if (threatening) return ['W','Through the gate']
-    if (outside || movement>.23) return ['W','Caught behind']
-    return [0,'Beaten']
-  }
-  const loft = shot.type === 'Loft'
-  const quality = error + movement*.16 + uneven*.18 + (wrongSide ? .17 : 0) +
-    (shot.aim === 0 && !straight ? .05 : 0)
-  if (loft && quality > .29) return ['W','Caught in the deep']
-  if (wrongSide && quality > .52) return ['W','Caught behind']
-  if (quality <= .135) return [loft ? 6 : 4,'Perfect timing']
-  if (quality <= .235) return [2,'In the gap']
-  if (quality <= .41 || (!wrongSide && !loft)) return [1,shot.queued ? 'Guided single' : 'Quick single']
-  return [0,'Straight to cover']
-}
-
 // Positive x is off side. The tactical map and interception tests share these positions.
 export function fieldPositions(guard) {
   return [-1,1].flatMap(side => [
-    {side, deep:true, x:side*8.3, z:-36,name:side>0?'Long-off':'Long-on'},
-    {side, deep:false, x:side*(side===guard ? 5.7 : 9.8), z:-15,name:side>0?'Mid-off':'Mid-on'}
-  ])
+    {side, deep:true, x:side*(side===guard?17:10), z:-49,name:side>0?'Long-off':'Long-on'},
+    {side, deep:false, x:side*(side===guard ? 5.7 : 9.8), z:-15,name:side>0?'Mid-off':'Mid-on'},
+    {side,deep:false,x:side*30,z:-28,name:side>0?'Cover':'Midwicket'}
+  ]).concat(guard===-1 ? {x:-48,z:-22,deep:true,name:'Deep square leg'} : {x:0,z:-52,deep:true,name:'Straight boundary'})
 }
 
 export function cordon(test){
@@ -134,83 +95,27 @@ export function cordon(test){
     ...(test?[{x:4.1,z:5.1,name:'Second slip'}]:[])]
 }
 
-export function shotSlope(aim){
-  return Math.sign(aim)*(Math.abs(aim)===2?.72:.4)
-}
-
-function edge(ball,shot,test){
-  const slope=shot.type==='Defend' || ball.x>.29
-    ? .15+Math.abs(ball.turn??0)*1.55+Math.min(.27,Math.abs(shot.offset)*.62)
-    : (ball.turn??0)*.58
-  const speed=shot.type==='Defend'?10:15
-  for(const f of cordon(test)){
-    const time=(f.z+1.22)/speed
-    const target=ball.x+slope*(f.z+1.22)
-    const height=ball.height+2.64*time-4.9*time*time
-    if(height>.09 && height<2 && Math.abs(target-f.x)<.48+Math.max(0,time-.22)*1.68){
-      return {runs:'W',reason:'Edge · '+f.name,stop:{...f,target,time},slope,edge:true,catchHeight:height}
-    }
-  }
-  return {runs:2,reason:'Edge past the cordon',edge:true,slope,speed}
-}
-
-// Once the ball slows, the closest available fielder runs to the pickup.
-function chase(ball,outcome,guard,test){
-  const distance=outcome.edge?14:outcome.runs===1?19:34
-  const x=ball.x+distance*outcome.slope
-  const z=-1.22+(outcome.edge?distance:-distance)
-  const candidates=outcome.edge?cordon(test):fieldPositions(guard)
-  const gap=f=>Math.hypot(f.x-x,f.z-z)
-  const f=candidates.sort((a,b)=>gap(a)-gap(b))[0]
-  const flight=outcome.lob?2.24:outcome.runs===1?1.04:1.62
-  const time=Math.max(flight,.23+gap(f)/6.4)
-  return {...outcome,stop:{...f,target:x,targetZ:z,time,flight}}
-}
+export const returningBowler={x:.1,z:-16.85,name:'Bowler',bowler:true}
 
 export function fieldShot(ball,shot,guard,test=false){
-  const [runs,reason]=resolve(ball,shot)
-  if(shot?.type==='Loft' && Math.abs(shot.offset)>.54){
+  const hit=contact(ball,shot)
+  if(hit.kind==='miss'||hit.kind==='leave'){
     const bowled=Math.abs(ball.x)<.14 && ball.height<.73
-    return {runs:bowled?'W':0,reason:bowled?'Bowled':'Swing and miss'}
+    const time=(bowled?1.22:6)/hit.vz
+    const at=t=>[ball.x,ball.height,-1.22+t*hit.vz]
+    return {runs:bowled?'W':0,time,path:{hit,at},reason:bowled?'Bowled':hit.kind==='leave'?'Left alone':'Beaten'}
   }
-  if(runs==='W' && /slip|keeper|behind/i.test(reason)){
-    const result=edge(ball,shot,test)
-    return result.stop?result:chase(ball,result,guard,test)
-  }
-  const aerial=runs==='W' && reason==='Caught in the deep'
-  if(!shot || (!aerial && (runs==='W'||!runs||runs===6)))return {runs,reason,slope:shotSlope(shot?.aim??0)}
-  const side=Math.sign(shot.aim)
-  const slope=shotSlope(shot.aim)+Math.max(-.12,Math.min(.12,shot.offset*.32))
-  const speed=aerial?17:runs===4?29:runs===2?22:16
-  const field=fieldPositions(guard).filter(f=>f.side===side).reverse()
-  if(!side)field.push({x:.10,z:-16.85,name:'Bowler',bowler:true})
-  for(const f of field){
-    const distance=-f.z-1.22
-    const time=distance/speed
-    const target=ball.x+slope*distance
-    const gap=Math.abs(target-f.x)
-    const reach=f.bowler?.54:.58+Math.max(0,time-.23)*4.6
-    if(gap>reach)continue
-    const stop={...f,target,time}
-    if(aerial){
-      const height=ball.height+10.5*time-4.9*time*time
-      if(height>.1 && height<2.35)return {runs:'W',reason:'Caught · '+f.name,stop,slope,catchHeight:height}
-      continue
-    }
-    // A firm drive can beat the bowler, who is still following through.
-    if(f.bowler && runs===4)continue
-    if(!f.deep)return {runs:gap<.85?0:1,reason:(gap<.85?'Stopped at ':'Diving stop at ')+f.name,stop,slope}
-    return {runs:Math.min(2,runs),reason:'Fielded at '+f.name,stop,slope}
-  }
-  if(aerial)return chase(ball,{runs:2,reason:'Loft falls safe',slope,lob:true},guard,test)
-  if(runs<4)return chase(ball,{runs,reason:'Into the gap',slope},guard,test)
-  return {runs,reason:runs===4?'Through the gap':reason,slope}
+  const path=flight(hit)
+  if(hit.kind==='block')return {path,time:.55,runs:0,reason:'Solid defence'}
+  const field=hit.kind==='edge'?cordon(test).map(f=>({...f,cordon:true})):
+    [returningBowler,...fieldPositions(guard)]
+  return intercept(path,field)
 }
 
 // Time is accelerated between wickets. A call starts immediately or queues one more run.
-export const crossing=1.28
+export const crossing=2.0
 export function runningPlay(outcome){
-  if(outcome.runs!==1 && outcome.runs!==2 && !(outcome.stop && outcome.runs===0))return null
+  if(!outcome.live)return null
   const pickup=outcome.stop.time
   const back=.27+Math.hypot(outcome.stop.target,outcome.stop.targetZ??outcome.stop.z)/22
   return {pickup,deadline:pickup+back,starts:[]}

@@ -1,4 +1,5 @@
-import {fieldPositions,cordon,shotSlope,runningPlay,holdRun,callRun,runningResult,crossing,start,testScenario,bowler,delivery,trajectory,readBounce,fieldShot,score,lead,windowSeconds} from './match.mjs'
+import {fieldProgress,sweetWindow,timingLabel} from './physics.mjs'
+import {returningBowler,fieldPositions,cordon,shotSlope,runningPlay,holdRun,callRun,runningResult,crossing,start,testScenario,bowler,delivery,trajectory,readBounce,fieldShot,score,lead} from './match.mjs'
 import {draw,cycleView} from './ground.mjs'
 const el=id=>document.getElementById(id)
 let running,resultTime,previousTest, m, aim=0, phase, ball, shot, release, outcome, frame, audio, muted=false
@@ -38,11 +39,11 @@ function fieldMap(pos=null,after=0){
     map.setLineDash([])
     dot(slope*46,-47.22,6,'#9cf1d6')
   }
-  const field=[...fieldPositions(guard),...cordon(m.test),{x:.1,z:-16.85,name:'Bowler'}]
+  const field=[...fieldPositions(guard),...cordon(m.test),returningBowler]
   for(const f of field){
     const stop=outcome?.stop
     const active=stop?.name===f.name
-    const progress=active?Math.max(0,Math.min(1,(after-.18)/(stop.time-.18))):0
+    const progress=active?fieldProgress(stop,after):0
     const x=active?f.x+(stop.target-f.x)*progress:f.x
     const z=active?f.z+((stop.targetZ??stop.z)-f.z)*progress:f.z
     dot(x,z,7,'#00192b')
@@ -61,7 +62,11 @@ function fieldMap(pos=null,after=0){
     }
     dot(x,z,6,'white')
   }
-  el('plan').textContent=outcome?outcome.reason:lanes[aim+2]+' · '+(aim===0?'Bowler':(Math.sign(aim)===guard)===(Math.abs(aim)===1)?'Guarded':'Gap')
+  const guarded=(Math.sign(aim)===guard)===(Math.abs(aim)===1)
+  const area=aim===0?(guard===1?'Deep cover':'Past bowler'):guarded?'Guarded':'Ring gap'
+  const across=phase==='flight' && Math.sign(aim)*(ball.bounced?ball.x:ball.landing)<-.18
+  el('plan').textContent=outcome?(after<outcome.time?'Tracking ball':outcome.reason):
+    lanes[aim+2]+' · '+(across?'Across line':area)
 }
 function runningDistance(now){
   return running?.starts.reduce((n,start)=>n+Math.max(0,Math.min(1,(now-start)/crossing)),0)??0
@@ -77,26 +82,13 @@ function hold(){
   holdRun(running,now)
 }
 function shotPosition(after){
-  const {runs,stop,slope=0,edge,catchHeight,lob}=outcome
-  const end=running?.pickup??stop?.time??(runs===6?1.93:runs===4?1.86:.31)
-  const p=Math.min(1,after/(stop?.flight??end))
-  let x=ball.x,z=-1.22,y=ball.height
-  if(stop){
-    x+=(stop.target-x)*p
-    z+=((stop.targetZ??stop.z)-z)*p
-  }else if(runs===4 || runs===6){
-    const distance=56/Math.sqrt(1+slope*slope)
-    x+=distance*slope*p
-    z+=(edge?1:-1)*distance*p
-  }else z+=(outcome.reason==='Solid defence'?-1:6)*p
-  const peak=catchHeight?4.9*end*end/4:runs===6?8:lob?5:edge?.55:0
-  y=y*(1-p)+(catchHeight??(runs===6?3:.08))*p+4*peak*p*(1-p)
-  if(!peak && !edge && runs!=='W' && shot && shot.type!=='Leave')y=Math.max(.075,ball.height-after*3)
+  const end=outcome.time
+  let [x,y,z]=outcome.path.at(Math.min(after,end))
   if(running && after>end){
     const u=Math.min(1,(after-end)/(running.deadline-end))
     x*=1-u
     z*=1-u
-    y=.2+4*1.5*u*(1-u)
+    y+=6*u*(1-u)
   }
   return [x,y,z]
 }
@@ -145,6 +137,9 @@ function update(){
   }
 }
 function ready(){
+  const timing=shot && shot.type!=='Leave'?timingLabel(ball.speed,shot.offset):''
+  const cause=outcome?.path.hit.cause
+  const feedback=cause?cause+' · '+timing:timing
   phase='ready'
   running=outcome=null
   el('calls').hidden=true
@@ -156,7 +151,8 @@ function ready(){
   el('play').hidden=false
   el('meter').hidden=true
   el('play').innerHTML=(m.end?'Play again':m.history.length?'Next ball':'Face ball')+' <kbd>Space</kbd>'
-  el('hint').textContent=m.end?'':m.test?'S to chase · D or L to save the Test':'Watch the bounce. Play S in the green.'
+
+  el('hint').textContent=m.end?(cause||''):feedback || (m.test?'S to chase · D or L to save the Test':'Watch the bounce. Play S in the green.')
   el('field').textContent=m.end?'':m.test?'Keeper + 2 slips':'Keeper + 1 slip'
   draw({test:m.test,pitch:m.pitch,run:0,aim,guard:m.guard})
 }
@@ -170,6 +166,7 @@ function reset(test){
   el('odi').classList.toggle('on',!test)
   el('message').textContent=''
   phase='ready'
+  shot=null
   running=outcome=null
   choose(0)
   update()
@@ -193,15 +190,15 @@ function play(){
   el('meter').hidden=false
   el('hint').textContent='Wait for the bounce'
   el('tick').style.left='0%'
-  el('zone').style.left=100*(1-(lead+windowSeconds)/ball.duration)+'%'
-  el('zone').style.width=100*(lead+windowSeconds)/ball.duration+'%'
-  el('zone').style.setProperty('--sweet',100*windowSeconds/(lead+windowSeconds)+'%')
+  el('zone').style.left=100*(1-(2*lead)/ball.duration)+'%'
+  el('zone').style.width=100*(2*lead)/ball.duration+'%'
+  el('zone').style.setProperty('--band',100*sweetWindow(ball.speed)/(2*lead)+'%')
   frame=requestAnimationFrame(animate)
 }
 function choose(n){
   if(phase==='running'||phase==='fielding'||phase==='result')return
   aim=n
-  if(shot && (phase==='run'||phase==='flight'))shot.aim=aim
+  if(shot && (phase==='run'||phase==='flight') && performance.now()<release+ball.duration*1000)shot.aim=aim
   el('direction').textContent=lanes[aim+2]
   fieldMap()
   document.querySelectorAll('[data-aim]').forEach(b=>b.classList.toggle('chosen',Number(b.dataset.aim)===aim))
@@ -209,8 +206,8 @@ function choose(n){
 function swing(type){
   if(phase!=='flight' && phase!=='run')return
   const offset=(performance.now()-release)/1000-ball.duration+lead
-  if(offset>lead+.12)return
-  shot={type,aim,offset,queued:offset < -windowSeconds}
+  if(offset>=lead)return
+  shot={type,aim,offset,queued:offset < -lead}
   el('hint').textContent=type+'  ·  '+el('direction').textContent
   for(const button of document.querySelectorAll('[data-shot]')){
     button.classList.toggle('selected',button.dataset.shot===type)
@@ -233,7 +230,7 @@ function animate(now){
     if(!shot)el('hint').textContent='Read the line after it pitches'
   }
   el('tick').style.left=Math.min(99,Math.max(0,p*100))+'%'
-  if(!shot && after>=-lead-windowSeconds && !outcome){
+  if(!shot && after>=-2*lead && !outcome){
     el('hint').textContent=m.test?'S drive  /  D defend  /  L leave':'S drive  /  W loft'
   }
   if(p>=0){
@@ -247,7 +244,7 @@ function animate(now){
       el('surface').textContent=readBounce(ball)+' · '+line
     }
   }
-  if(after>=(shot ? 0 : .12) && !outcome){
+  if(after>=0 && !outcome){
     outcome=fieldShot(ball,shot,ball.guard,m.test)
     running=runningPlay(outcome)
     phase=running?'running':'fielding'
@@ -256,7 +253,7 @@ function animate(now){
     el('hint').textContent=''
     el('field').textContent=''
     document.querySelectorAll('[data-shot]').forEach(b=>b.classList.remove('selected'))
-    if(shot && shot.type!=='Leave')tone(410,.05)
+    if(!['miss','leave'].includes(outcome.path.hit.kind))tone(410,.05)
   }
   if(outcome){
     position=shotPosition(after)
@@ -266,14 +263,14 @@ function animate(now){
       const waiting=running.deadline-after
       el('run').disabled=queued || running.hold || running.starts.length>=Math.min(3,m.target-m.runs)
       el('hint').textContent=(queued?'Next run queued':Math.floor(distance)+' home')+' · Return in '+Math.max(0,waiting).toFixed(1)+'s'
-      el('message').textContent=after>=running.pickup?'Throw to keeper':outcome.reason
+      el('message').textContent=after>=running.pickup?'Throw to keeper':'Ball in play'
       if(waiting<=0 || (running.hold && distance>=running.starts.length) || distance>=m.target-m.runs){
         const {completed,out}=runningResult(running)
         finishBall(out?'W':completed,out?'Run out'+(completed?' after '+completed:''):outcome.reason,out?{completed}:null)
         resultTime=Math.min(after,running.deadline)
       }
     }else if(phase==='fielding'){
-      const end=outcome.stop?.time??(outcome.runs===6?1.93:outcome.runs===4?1.86:.31)
+      const end=outcome.time
       if(after>=end){
         finishBall(outcome.runs,outcome.reason)
         resultTime=after

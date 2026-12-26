@@ -229,10 +229,11 @@ export function draw(state){
   }
   renderTeam(ctx,camera,state,fieldPositions(state.guard),w,h,scale,view===1)
   wicket(0)
-  if(ball){
+  if(ball && ball[2]<camera.position.z-1){
     ctx.save()
     ctx.lineCap='round'
     for(let i=1;i<state.trail.length;i++){
+      if(state.trail[i][2]>=camera.position.z-1 || state.trail[i-1][2]>=camera.position.z-1)continue
       ctx.beginPath()
       ctx.moveTo(...project(...state.trail[i-1]))
       ctx.lineTo(...project(...state.trail[i]))

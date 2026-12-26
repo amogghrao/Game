@@ -1,3 +1,4 @@
+import {fieldProgress} from './physics.mjs'
 // Rigid skinning: each mesh is local to a joint. All targets are in metres.
 const T=await import(typeof window==='undefined' ? 'three' : './three.js')
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
@@ -340,7 +341,7 @@ export function createTeam(){
   turf.rotation.x=-Math.PI/2
   turf.receiveShadow=true
   scene.add(turf)
-  const teams=[false,true].map(test=>['bat','bowl','partner','keeper','field','field','field','field'].map(role=>{
+  const teams=[false,true].map(test=>['bat','bowl','partner','keeper',...Array(7).fill('field')].map(role=>{
     const rig=createPlayer(role,test)
     rig.root.traverse(mesh=>{if(mesh.isMesh)mesh.castShadow=true})
     scene.add(rig.root)
@@ -362,7 +363,7 @@ export function createTeam(){
     if(showKeeper)posePlayer(keeper,state,1.48,1.7)
     positions.forEach((f,i)=>{
       const chasing=stop?.name===f.name
-      const progress=chasing?clamp((state.after-.18)/(stop.time-.18)):0
+      const progress=chasing?fieldProgress(stop,state.after):0
       const x=chasing?f.x+(stop.target-f.x)*progress:f.x
       const z=chasing?f.z+((stop.targetZ??f.z)-f.z)*progress:f.z
       posePlayer(field[i],state,x,z,chasing && progress>.78)

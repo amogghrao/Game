@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {runningPlay,runningResult,callRun,holdRun,start,testScenario,score,resolve,fieldShot,delivery,trajectory,bowler} from './match.mjs'
+import {runningPlay,runningResult,callRun,holdRun,start,testScenario,score,fieldShot,delivery,trajectory,bowler} from './match.mjs'
 
 const chase=start(false)
 score(chase,0)
@@ -25,34 +25,29 @@ score(collapse,'W')
 assert.equal(collapse.players[collapse.striker].balls,0)
 score(collapse,'W')
 assert.equal(collapse.end,'All out · Test lost')
-const yorker={x:0,height:.18}
-assert.equal(resolve(yorker,null)[0],'W')
-assert.equal(resolve(yorker,{type:'Defend',offset:-.1})[0],0)
-assert.equal(resolve({...yorker,x:.45},null)[0],0)
-assert.equal(resolve(yorker,{type:'Loft',offset:0,aim:0})[0],6)
-
-// An early drive cannot guarantee a single.
-for (const x of [-.42,0,.52]) {
-  const ball={x,height:.45}
-  assert.equal(resolve(ball,{type:'Drive',offset:-1.3,queued:true,aim:0})[0],x<0 ? 0 : "W")
-  assert.equal(resolve(ball,{type:'Drive',offset:-.08,aim:0})[0],4)
-  assert.equal(resolve(ball,{type:'Drive',offset:.12,aim:Math.sign(x)})[0],4)
-  assert.equal(resolve(ball,{type:'Loft',offset:-.45,aim:0})[0],'W')
-}
-
+const slot={x:0,height:.47,bounce:4,speed:125,turn:0,swing:0,deviation:0}
+const yorker={...slot,bounce:2,height:.18}
+const block={type:'Defend',aim:0,offset:0}
 const drive={type:'Drive',aim:1,offset:0}
-const stopped=fieldShot(yorker,drive,1)
-assert.equal(stopped.runs,0)
-assert.equal(stopped.stop.deep,false)
-const gap=fieldShot(yorker,drive,-1)
+const loft={type:'Loft',aim:0,offset:0}
+assert.equal(fieldShot(yorker,null,1).runs,'W')
+assert.equal(fieldShot(yorker,block,1).runs,0)
+assert.equal(fieldShot({...yorker,x:.45},null,1).runs,0)
+assert.notEqual(fieldShot(yorker,loft,1).runs,6)
+assert.equal(fieldShot(slot,loft,1).runs,6)
+assert.equal(fieldShot(slot,{...drive,offset:-1.3},1).runs,'W')
+const stopped=fieldShot(slot,drive,1)
+assert.equal(stopped.stop.name,'Mid-off')
+const gap=fieldShot(slot,drive,-1)
 assert.equal(gap.runs,4)
-const chased=fieldShot(yorker,{...drive,offset:-.19},-1)
-assert.equal(chased.runs,2)
-assert.equal(chased.stop.deep,true)
+assert.deepEqual(stopped.path.hit,gap.path.hit)
+const chased=fieldShot(slot,{...drive,offset:-.06},-1)
+assert.equal(chased.stop.name,'Long-off')
+assert.ok(chased.time>stopped.time)
+
 const shifting=start(false)
 score(shifting,2,-1)
 assert.equal(shifting.guard,-1)
-assert.equal(fieldShot(yorker,{...drive,aim:0},1).runs,4)
 
 const lateTest=start(true,dayFive)
 const turner=delivery(lateTest,()=>.5)
@@ -67,14 +62,10 @@ for(let i=0;i<5;i++)score(lateTest,0)
 assert.equal(bowler(lateTest).style,'Seam')
 for(let i=0;i<6;i++)score(lateTest,0)
 assert.ok(delivery(lateTest,()=>.5).turn>0)
-const low={x:.02,height:.19,turn:-.28,deviation:-.25}
-const block={type:'Defend',aim:0,offset:0}
-assert.equal(resolve(low,{...block,offset:-.7})[0],'W')
-assert.equal(resolve(low,block)[0],0)
-const tempting={x:.55,height:.55,turn:.16}
-assert.equal(resolve(tempting,block)[0],'W')
-assert.equal(resolve(tempting,null)[0],0)
-assert.equal(resolve(low,null)[0],'W')
+const low={...slot,x:.02,height:.19,turn:-.28,deviation:-.25}
+assert.equal(fieldShot(low,{...block,offset:-.7},1).runs,'W')
+assert.equal(fieldShot(low,block,1).runs,0)
+assert.equal(fieldShot(low,null,1).runs,'W')
 
 function finishTest(results) {
   const match=start(true,dayFive)
@@ -115,15 +106,17 @@ for(const roll of [0,0,.999999,.999999,.5,.25,.75]){
   previous=scenario
 }
 
-const edgeBall={x:.55,turn:.23,height:.8}
+const edgeBall={...slot,x:.55,turn:.23,height:.8}
 const slip=fieldShot(edgeBall,block,1,true)
 assert.equal(slip.stop.name,'Second slip')
 assert.equal(slip.runs,'W')
-assert.equal(fieldShot(edgeBall,block,1,false).runs,2)
-assert.equal(fieldShot({...edgeBall,height:.09},block,1,true).runs,2)
-assert.equal(fieldShot(yorker,{...drive,aim:2},1).runs,4)
-assert.equal(fieldShot(yorker,{...drive,aim:2},-1).runs,0)
-assert.equal(fieldShot({...yorker,x:-.35},{...drive,aim:0,offset:.16},1).stop.name,'Bowler')
+assert.equal(fieldShot(edgeBall,block,1,false).live,true)
+assert.equal(fieldShot({...edgeBall,height:.09},block,1,true).live,true)
+assert.equal(fieldShot(slot,{...drive,aim:2},1).runs,4)
+assert.equal(fieldShot(slot,{...drive,aim:2},-1).runs,0)
+assert.equal(fieldShot(slot,{...drive,aim:0},1).stop.name,'Straight boundary')
+assert.equal(fieldShot(slot,{...drive,aim:0},-1).runs,4)
+assert.equal(fieldShot(yorker,{...drive,aim:0},1).stop.name,'Bowler')
 assert.equal(fieldShot(yorker,{type:'Loft',aim:1,offset:-1.5},1).runs,'W')
 
 const play=runningPlay(chased)

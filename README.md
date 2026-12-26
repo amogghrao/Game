@@ -32,6 +32,7 @@ Open **[localhost:8007](http://localhost:8007/)**. Keep the terminal open while 
 
 | Version | What's included |
 | --- | --- |
+| [v0.3.0](https://github.com/amogghrao/Game/tree/v0.3.0/Crease) | Bat contact, ball flight, fielding reach, edge feedback and pace-dependent timing |
 | [v0.2.0](https://github.com/amogghrao/Game/tree/v0.2.0/Crease) | Random Test chases, spin and pitch wear, 3D players, field map, slip catches and manual running |
 | [v0.1.1](https://github.com/amogghrao/Game/tree/v0.1.1/Crease) | Assisted batting, a wider timing window, improved footwork and bowling actions, and three cameras |
 | [v0.1.0](https://github.com/amogghrao/Game/tree/v0.1.0/Crease) | First playable ODI chase and Test survival scenarios |
