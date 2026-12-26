@@ -29,3 +29,12 @@ assert.equal(resolve(yorker,null)[0],'W')
 assert.equal(resolve(yorker,{type:'Defend',offset:-.1})[0],0)
 assert.equal(resolve({...yorker,x:.45},null)[0],0)
 assert.equal(resolve(yorker,{type:'Loft',offset:0,aim:0})[0],6)
+
+// Early straight drives remain playable even against wide lines.
+for (const x of [-.42,0,.52]) {
+  const ball={x,height:.45}
+  assert.equal(resolve(ball,{type:'Drive',offset:-1.3,queued:true,aim:0})[0],1)
+  assert.equal(resolve(ball,{type:'Drive',offset:-.08,aim:0})[0],4)
+  assert.equal(resolve(ball,{type:'Drive',offset:.12,aim:Math.sign(x)})[0],4)
+  assert.equal(resolve(ball,{type:'Loft',offset:-.45,aim:0})[0],'W')
+}

@@ -2,13 +2,13 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Crease • Match practice</title><link rel="stylesheet" href="/style.css"></head>
 <body>
 <header><h1><i></i>CREASE</h1><nav><button id="odi" class="on">ODI chase</button><button id="test">Test survival</button></nav>
-<div class="tools"><button id="sound" aria-label="Mute sound" title="Sound"><svg viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14"/></svg></button><button id="reset" aria-label="Restart scenario" title="Restart scenario"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7 M4 4v6h6"/></svg></button></div></header>
+<div class="tools"><button id="view" title="Change camera (C)">Broadcast</button><button id="sound" aria-label="Mute sound" title="Sound"><svg viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14"/></svg></button><button id="reset" aria-label="Restart scenario" title="Restart scenario"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7 M4 4v6h6"/></svg></button></div></header>
 <main>
 <canvas id="scene" aria-label="Cricket pitch viewed from behind the striker"></canvas>
 <section class="score"><div class="line"><span class="flag"></span>IND <b id="total"></b><span id="overs"></span></div><div id="bats"></div></section>
 <section class="goal"><small id="label"></small><strong id="need"></strong><div id="rate"></div></section>
 <div id="message" role="status"></div>
-<div id="action"><div id="meter"><div id="tick"></div></div><button id="play">Face ball <kbd>Space</kbd></button><div id="hint"></div></div>
+<div id="action"><div id="meter"><div id="zone"></div><div id="tick"></div></div><button id="play">Face ball <kbd>Space</kbd></button><div id="hint"></div></div>
 <aside><small>THIS OVER</small><div id="over"></div></aside>
 </main>
 <footer><div class="aim"><small>AIM</small><button data-aim="-1">←</button><button data-aim="0" class="chosen">↑</button><button data-aim="1">→</button><span id="direction">Straight</span></div>

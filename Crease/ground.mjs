@@ -1,12 +1,9 @@
-import {PerspectiveCamera,Vector3,BoxGeometry,SphereGeometry,Matrix4,Euler,Color} from '/three.js'
+import {PerspectiveCamera,Vector3,Color} from '/three.js'
 
 const canvas=document.querySelector('canvas')
 const ctx=canvas.getContext('2d')
 const backdrop=document.createElement('canvas')
 const camera=new PerspectiveCamera(40,1,.1,300)
-const cube=new BoxGeometry()
-const sphere=new SphereGeometry(.5,10,7)
-const sun=new Vector3(-.6,.9,.35).normalize()
 let w,h,scale,lastFrame
 function project(x,y,z){
   const v=new Vector3(x,y,z).project(camera)
@@ -80,7 +77,15 @@ function scenery(){
   c.fillStyle='#edf5ec';c.font='italic bold 9px Arial'
   for(let x=10;x<w;x+=92)c.fillText('CREASE  ///',x,horizon-3)
   c.fillStyle='#489358';c.fillRect(0,horizon,w,h)
-  for(let i=-72;i<7;i+=4)field(c,-100,i,200,4,i%8?'#519c50':'#60a952')
+  c.save()
+  c.beginPath()
+  c.rect(0,horizon,w,h-horizon)
+  c.clip()
+  for(let i=-72;i<6;i+=4){
+    const halfWidth=(camera.position.z-i)*Math.max(1,w/h)
+    field(c,-halfWidth,i,2*halfWidth,4,i%8?'#519c50':'#60a952')
+  }
+  c.restore()
   for(let i=0;i<32000;i++){
     c.fillStyle=i%2?'#17381d22':'#f6ffb422'
     c.fillRect(rand()*w,horizon+rand()*(h-horizon),1,1.6)
@@ -100,13 +105,29 @@ function scenery(){
   shade.addColorStop(0,'#071d2900');shade.addColorStop(1,'#071d2977')
   c.fillStyle=shade;c.fillRect(0,0,w,h)
 }
+const views=[
+  {name:'Broadcast',x:1.22,y:3.35,z:8.5,tilt:.15,fov:39},
+  {name:'High end',x:0,y:5.2,z:10.6,tilt:.235,fov:41},
+  {name:'Close',x:-.84,y:2.54,z:6.9,tilt:.104,fov:37}
+]
+let view=0
+export function cycleView(){
+  view=(view+1)%views.length
+  resize()
+  return views[view].name
+}
 function resize(){
-  w=canvas.clientWidth;h=canvas.clientHeight;scale=Math.min(devicePixelRatio,2)
-  canvas.width=backdrop.width=w*scale;canvas.height=backdrop.height=h*scale
+  w=canvas.clientWidth
+  h=canvas.clientHeight
+  scale=Math.min(devicePixelRatio,2)
+  canvas.width=backdrop.width=w*scale
+  canvas.height=backdrop.height=h*scale
   ctx.setTransform(scale,0,0,scale,0,0)
+  const lens=views[view]
   camera.aspect=w/h
-  camera.position.set(0,3.55,9.25)
-  camera.rotation.x=-.157
+  camera.fov=lens.fov
+  camera.position.set(lens.x,lens.y,lens.z)
+  camera.rotation.set(-lens.tilt,Math.atan2(lens.x,lens.z+6),0,'YXZ')
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
   scenery()
@@ -115,71 +136,146 @@ function resize(){
 new ResizeObserver(resize).observe(canvas)
 resize()
 
-// Project the mesh faces through a perspective camera, with a shared depth sort per player.
-function player(x,z,kit,pose,phase=0,aim=0){
-  const faces=[]
-  const navy='#162c50',white='#f3f4e9',skin='#ab6040'
-  const [sx,sy]=project(x,0,z)
-  const size=sy-project(x,1,z)[1]
-  oval(ctx,sx+size*.19,sy,size*.56,size*.085,'#27351f55')
-  function part(a,b,d,width,height,depth,color,angle=0,pitch=0,geo=cube){
-    const matrix=new Matrix4().makeRotationFromEuler(new Euler(pitch,0,angle))
-    matrix.scale(new Vector3(width,height,depth))
-    matrix.setPosition(x+a,b,z+d)
-    const vertices=[]
-    const pos=geo.attributes.position
-    for(let i=0;i<pos.count;i++)vertices.push(new Vector3().fromBufferAttribute(pos,i).applyMatrix4(matrix))
-    const idx=geo.index.array
-    for(let i=0;i<idx.length;i+=3){
-      const p=vertices[idx[i]],q=vertices[idx[i+1]],r=vertices[idx[i+2]]
-      const normal=q.clone().sub(p).cross(r.clone().sub(p)).normalize()
-      if(normal.dot(camera.position.clone().sub(p))<=0)continue
-      const tint=new Color(color).multiplyScalar(.62+.55*Math.max(0,normal.dot(sun)))
-      faces.push({points:[p,q,r].map(v=>project(v.x,v.y,v.z)),depth:(p.z+q.z+r.z)/3+(p.y+q.y+r.y)*.05,color:tint.getStyle()})
+const clamp=n=>Math.min(1,Math.max(0,n))
+function ease(value){
+  const t=clamp(value)
+  return t*t*(3-2*t)
+}
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t)
+const shades=new Map()
+function palette(color){
+  if(!shades.has(color)){
+    shades.set(color,[.48,.92,1.22,.64].map(light=>new Color(color).multiplyScalar(light).getStyle()))
+  }
+  return shades.get(color)
+}
+
+// Each limb joins two world-space joints. Project its tapered profile and shade across it.
+function player(x,z,kit,pose,state){
+  const bat=pose==='bat', keeper=pose==='keep', bowler=pose==='bowl'
+  const {run,elapsed=-2,after=-2,shot,delivery,aim}=state
+  const playing=bat && shot && shot.type!=='Leave'
+  const block=shot?.type==='Defend'
+  const short=delivery?.bounce>5.2
+  const load=bat ? ease((after+.94)/.54)*(playing ? 1 : 1-ease(after/.45)) : 0
+  const step=playing ? ease((after+.54)/.48) : 0
+  const impact=playing ? ease((after+.27)/.27) : 0
+  const finish=playing ? ease(after/.42) : 0
+  const line=delivery?.x??0
+  const approach=bowler ? Math.sin(run*23)*Math.sin(Math.PI*run) : 0
+  const gather=bowler ? ease((run-.72)/.28) : 0
+  const follow=bowler ? ease(elapsed/.55) : 0
+  const jump=bowler ? .155*Math.sin(gather*Math.PI) : 0
+  const hipY=keeper?.56:bat?.85-.075*step:.91+.055*Math.abs(approach)+jump-.12*follow
+  const shift=bat ? (.15+line*.38)*step : 0
+  const reach=short?.13:-.23
+  const hip=[shift,hipY,step*reach]
+  const neck=[shift+(bat?.1:0),hipY+(keeper?.4:.54),hip[2]+(keeper?-.27:bat?-.1-.1*step:.09+.21*follow)]
+  const navy='#132c51',white='#f1f4fa',skin='#a86340'
+  const accent=bat?'#ff8d39':'#255647'
+  const size=project(x,0,z)[1]-project(x,1,z)[1]
+  const point=p=>project(x+p[0],p[1],z+p[2])
+  function link(a,b,r,s,color,round=true){
+    const [ax,ay]=point(a),[bx,by]=point(b)
+    const dx=bx-ax,dy=by-ay
+    const length=Math.hypot(dx,dy)
+    const start=r*size,end=s*size
+    const width=Math.max(start,end)
+    ctx.save()
+    ctx.translate(ax,ay)
+    ctx.rotate(Math.atan2(dy,dx))
+    const grad=ctx.createLinearGradient(0,-width,0,width)
+    palette(color).forEach((c,i)=>grad.addColorStop([0,.32,.6,1][i],c))
+    ctx.fillStyle=grad
+    ctx.beginPath()
+    ctx.moveTo(0,-start)
+    ctx.lineTo(length,-end)
+    if(round)ctx.arc(length,0,end,-Math.PI/2,Math.PI/2)
+    else ctx.lineTo(length,end)
+    ctx.lineTo(0,start)
+    if(round)ctx.arc(0,0,start,Math.PI/2,Math.PI*1.5)
+    ctx.fill()
+    ctx.restore()
+  }
+  const [sx,sy]=point([0,0,0])
+  oval(ctx,sx+size*.09,sy,size*.47,size*.082,'#192d2259')
+  polygon(ctx,[point([-.13,0,.08]),point([.77,0,.75]),point([1.05,0,.56]),point([.13,0,-.08])],'#192d222a')
+  for(const side of [-1,1]){
+    const front=side===1
+    const stride=front && !short ? -.44*step : !front && short ? .3*step : 0
+    const foot=[side*(keeper?.36:bat?.125:.145)+(front?shift*1.55:0),
+      .086+jump+Math.max(0,side*approach)*.32+(front?.08*Math.sin(Math.PI*step):0),
+      bat?-.22*side+stride:side*(approach*.45+gather*.33-follow*.46)]
+    const thigh=[hip[0]+side*.09,hipY,hip[2]]
+    const knee=mix(thigh,foot,.49)
+    knee[0]+=bat?.094:keeper?side*.085:0
+    knee[2]+=bat?-.075:keeper?-.22:.08+Math.max(0,side*approach)*.25
+    const toe=[foot[0]+(bat?.15:side*.045),foot[1]-.02,foot[2]+(bat?-.13:keeper?-.18:.19)]
+    link(thigh,knee,.108,.081,kit)
+    link(knee,foot,.085,.062,kit)
+    link(foot,toe,.079,.066,white)
+    link(mix(foot,toe,.36),mix(foot,toe,.51),.078,.074,navy,false)
+    if(bat || keeper){
+      const top=[knee[0]+.025,knee[1]+.04,knee[2]+.046]
+      const low=mix(foot,top,.11)
+      link(low,top,.081,.099,white)
+      for(const t of [.27,.72])link(mix(low,top,t),mix(low,top,t+.05),.09,.09,'#c3ceda',false)
+      link(mix(low,top,.91),top,.049,.049,navy,false)
     }
   }
-  const bat=pose==='bat', crouch=pose==='keep'?.31:bat?.09:0
-  for(const sign of [-1,1]){
-    const leg=sign*(bat ? .17+.085*phase : pose==='keep' ? .24 : .13)
-    const stride=pose==='bowl'?Math.sin(phase*16)*sign*.4:0
-    part(leg*.72,.67-crouch*.75,stride*.25,.215,.53-crouch*.25,.23,kit,sign*(crouch+.16),stride,sphere)
-    part(leg,.31,stride*.4,.17,.51,.18,kit,sign*.04,stride,sphere)
-    part(leg,.08,stride*.45,.22,.15,.37,white)
-    if(bat || pose==='keep')part(leg,.37,.115,.19,.51,.09,white,sign*.1)
-  }
-  part(0,1.15-crouch,0,.51,.76,.37,kit,bat?-.13:0,0,sphere)
-  part(0,.9-crouch,0,.39,.26,.29,kit)
-  part(0,.89-crouch,0,.395,.038,.3,bat?'#fc9337':navy)
-  part(0,1.48-crouch,0,.18,.19,.2,skin)
-  part(0,1.39-crouch,0,.44,.04,.28,bat?'#ff9031':navy)
-  part(0,1.64-crouch,0,.32,.38,.33,skin,0,0,sphere)
-  part(0,1.74-crouch,0,.39,.29,.39,bat?navy:kit,0,0,sphere)
-  part(0,1.71-crouch,bat||pose==='keep'?-.15:.13,.36,.042,.28,bat?navy:kit)
+  const shoulder=mix(hip,neck,.82)
+  link(hip,shoulder,.165,bat?.195:.214,kit)
+  link(mix(hip,neck,.04),mix(hip,neck,.09),.168,.169,navy,false)
+  link(shoulder,neck,.085,.074,skin)
+  link(mix(hip,neck,.87),mix(hip,neck,.92),.117,.112,accent,false)
+  const head=[neck[0],neck[1]+.135,neck[2]]
+  link(neck,head,.092,.126,skin)
+  const helmet=bat?navy:kit
+  link(head,[head[0],head[1]+.075,head[2]],.146,.128,helmet)
+  link([head[0]-.105,head[1]+.014,head[2]],[head[0]+.14,head[1]+.014,head[2]],.017,.024,helmet)
   if(bat){
-    const swing=phase
-    const hand=.34-.4*swing+aim*.23*swing
-    const level=.89+.45*swing
-    for(const sign of [-1,1]){
-      part(sign*.255,1.19,.04,.2,.37,.24,kit,sign*.16,0,sphere)
-      part((sign*.26+hand)/2,(1.07+level)/2,-.14,.14,Math.hypot(hand-sign*.26,level-1.07)+.08,.14,skin,Math.atan2(sign*.26-hand,level-1.07))
-    }
-    const angle=.39+swing*3.4
-    part(hand,level,.26,.22,.18,.19,white)
-    part(hand+.17*Math.sin(angle),level-.17*Math.cos(angle),.31,.055,.36,.065,navy,angle)
-    part(hand+.53*Math.sin(angle),level-.53*Math.cos(angle),.31,.128,.59,.08,'#ffdc94',angle)
-    part(hand+.45*Math.sin(angle),level-.45*Math.cos(angle),.36,.114,.13,.02,'#da5934',angle)
-  }else{
-    for(const sign of [-1,1]){
-      const angle=pose==='bowl' && sign===1 ? phase*3.2 : sign*(pose==='keep' ? .60 : .28)
-      part(sign*.28+Math.sin(angle)*.28,1.34-crouch-Math.cos(angle)*.28,0,.16,.65,.18,kit,angle,0,sphere)
-      part(sign*.28+Math.sin(angle)*.6,1.34-crouch-Math.cos(angle)*.6,0,.15,.16,.16,pose==='keep'?white:skin)
-    }
+    const [tx,ty]=point(mix(hip,neck,.59))
+    ctx.fillStyle=state.test?navy:white
+    ctx.textAlign='center'
+    ctx.font='bold '+size*.142+'px Arial'
+    ctx.fillText('18',tx,ty+size*.06)
   }
-  faces.sort((a,b)=>a.depth-b.depth)
-  for(const f of faces)polygon(ctx,f.points,f.color)
+  const readyHand=[.32,.87,.025]
+  const raised=[.34,1.06,.18]
+  const contact=[.4+line*.8,Math.min(1.2,(delivery?.height??.39)+.51),-.18]
+  const high=[.13+aim*.42,block?.89:shot?.type==='Loft'?1.78:1.49,-.36]
+  const grip=mix(mix(mix(readyHand,raised,load),contact,impact),high,finish)
+  for(const side of [-1,1]){
+    const root=[shoulder[0]+side*(bat?.135:.192),shoulder[1],shoulder[2]-(bat?side*.125:0)]
+    let wrist,elbow
+    if(bat){
+      wrist=[grip[0]+side*.026,grip[1]+side*.045,grip[2]]
+      elbow=mix(root,wrist,.54)
+      elbow[0]+=side*.105
+      elbow[1]-=.095
+      elbow[2]+=.11
+    }else if(bowler){
+      const angle=side===1 ? approach*.92+gather*Math.PI+follow*2.9 : -approach*.8-2.4*Math.sin(gather*Math.PI)
+      elbow=[root[0]+side*.05,root[1]-.325*Math.cos(angle),root[2]-.325*Math.sin(angle)]
+      wrist=[elbow[0],elbow[1]-.31*Math.cos(angle+.88*(1-gather)),elbow[2]-.31*Math.sin(angle+.88*(1-gather))]
+    }else{
+      wrist=[side*(keeper?.16:.33),keeper?.44:.73,keeper?-.51:.15]
+      elbow=[side*(keeper?.38:.31),root[1]-.31,0]
+    }
+    link(root,mix(root,elbow,.62),.094,.083,kit)
+    link(mix(root,elbow,.58),mix(root,elbow,.68),.085,.082,accent,false)
+    link(mix(root,elbow,.69),elbow,.064,.057,skin)
+    link(elbow,wrist,.061,.043,skin)
+    link(wrist,[wrist[0],wrist[1]-.043,wrist[2]],keeper?.097:bat?.069:.05,keeper?.089:bat?.064:.046,bat||keeper?white:skin)
+  }
   if(bat){
-    ctx.fillStyle=white;ctx.textAlign='center';ctx.font='bold '+size*.19+'px Arial'
-    ctx.fillText('18',sx,sy-size*1.05)
+    const toe=mix(mix(mix([.56,.075,.32],[.82,1.53,.68],load),
+      [.4+line,(delivery?.height??.5)-.12,-.06],impact),
+      block?[.46+line,.19,-.53]:[aim*.65-.36,high[1]+.57,-.18],finish)
+    link(grip,mix(grip,toe,.36),.026,.023,navy)
+    link(mix(grip,toe,.32),toe,.049,.064,'#f7d398',false)
+    link(mix(grip,toe,.39),mix(grip,toe,.57),.052,.054,'#bf442a',false)
+    link(mix(grip,toe,.43),mix(grip,toe,.47),.053,.053,white,false)
   }
 }
 function wicket(z){
@@ -191,22 +287,22 @@ function wicket(z){
 }
 export function draw(state){
   lastFrame=state
-  const {test,run,swing,aim,ball,mark}=state
+  const {test,run,ball,mark}=state
   ctx.drawImage(backdrop,0,0,w,h)
   const kit=test?'#fff6dc':'#f9ba24'
-  for(const [x,z] of [[-11,-34],[12,-38],[-6,-15],[7,-14]])player(x,z,kit,'field')
+  for(const [x,z] of [[-11,-34],[12,-38],[-6,-15],[7,-14]])player(x,z,kit,'field',state)
   wicket(-20.12)
-  player(.68,-25+run*6,kit,'bowl',run)
-  player(-1.98,-19,test?'#fff6dc':'#1268db','field')
+  player(.49,-25+run*6+ease((state.elapsed??-1)/.7)*1.7,kit,'bowl',state)
+  player(-1.98,-19,test?'#fff6dc':'#1268db','field',state)
   if(mark){
     const [x,y]=project(mark.x,0,-mark.bounce-1.22)
     oval(ctx,x,y,19,6,'#ffffff66');oval(ctx,x,y,10,3,'#dfff59')
   }
-  player(-.4,-1.17,test?'#fff6dc':'#1268db','bat',swing,aim)
+  player(-.4,-1.17,test?'#fff6dc':'#1268db','bat',state)
   wicket(0)
-  player(1.18,1.88,kit,'keep')
+  if(view===1)player(1.48,1.7,kit,'keep',state)
   if(ball){
-    const [x,y]=project(...ball),r=Math.max(4,Math.abs(project(ball[0]+.065,ball[1],ball[2])[0]-x))
+    const [x,y]=project(...ball),r=Math.max(5,Math.abs(project(ball[0]+.065,ball[1],ball[2])[0]-x))
     oval(ctx,x,project(ball[0],0,ball[2])[1],r,.35*r,'#1117')
     ctx.shadowBlur=6;ctx.shadowColor='#320f04'
     oval(ctx,x,y,r,r,test?'#bd1934':'white')

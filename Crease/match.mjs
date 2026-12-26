@@ -10,29 +10,34 @@ export function delivery(match, random = Math.random) {
   const x = line < .38 ? (random()-.5)*.24 : line < .77 ? .27+random()*.28 : -.24-random()*.21
   const bounce = 2 + random()*5
   const speed = 124 + Math.floor(random()*21)
-  return {x, bounce, speed, duration: 1.05-(speed-124)*.011,
+  return {x, bounce, speed, duration: 1.52-(speed-124)*.01,
     height: .18 + (bounce-2)*.15, swing:(random()-.5)*.42}
 }
 
+// Input is timed against the start of the downswing, before physical contact.
+export const lead = .26
+export const windowSeconds = .35
+
 export function resolve(ball, shot) {
-  const straight = Math.abs(ball.x)<.14
-  const miss = () => straight && ball.height < .73 ? ['W','Bowled'] : [0,'Beaten']
-  if (!shot || shot.type==='Leave') return straight ? miss() : [0,'Left alone']
+  const straight = Math.abs(ball.x) < .14
+  if (!shot || shot.type === 'Leave') {
+    return straight && ball.height < .73 ? ['W','Bowled'] : [0,'Left alone']
+  }
   const error = Math.abs(shot.offset)
   const wrongSide = ball.x * shot.aim < -.18
-  if (shot.type==='Defend') {
-    if (error > .24) return miss()
-    if (ball.x>.43 && error>.11) return ['W','Edge to keeper']
+  if (shot.type === 'Defend') {
+    if (ball.x > .43 && error > .28) return ['W','Edge to keeper']
     return [0,'Solid defence']
   }
-  if (error>.18) return miss()
-  const loft = shot.type==='Loft'
-  const quality = error + (wrongSide ? .084 : 0) + (shot.aim===0 && !straight ? .032 : 0)
-  if (quality > (loft ? .096 : .174)) return ['W', loft ? 'Caught in the deep' : 'Caught behind']
-  if (quality < .049) return [loft ? 6 : 4, 'Perfect timing']
-  if (quality < .082) return [2,'In the gap']
-  if (quality < .124) return [1,'Quick single']
-  return [0,shot.offset<0 ? 'Too early' : 'Too late']
+  const loft = shot.type === 'Loft'
+  const quality = error + (wrongSide ? .17 : 0) +
+    (shot.aim === 0 && !straight ? .05 : 0)
+  if (loft && quality > .29) return ['W','Caught in the deep']
+  if (wrongSide && quality > .52) return ['W','Caught behind']
+  if (quality <= .135) return [loft ? 6 : 4,'Perfect timing']
+  if (quality <= .235) return [2,'In the gap']
+  if (quality <= .41 || (!wrongSide && !loft)) return [1,shot.queued ? 'Guided single' : 'Quick single']
+  return [0,'Straight to cover']
 }
 
 export function score(m, result) {
